@@ -1,0 +1,17 @@
+# Personal config & local caches (never commit API keys or lookup history)
+config.json
+data/cache_*.json
+
+# Large binary models & dictionaries (distributed via GitHub Releases)
+ocr_engine/
+offline_nmt/node_modules/
+offline_nmt/models/
+data/dict_en_full.tsv
+data/dict_ja_full.tsv
+
+# Build outputs & archives
+*.exe
+*.zip
+*.pdb
+_portable_stage/
+selftest_*.txt
