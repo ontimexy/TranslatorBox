@@ -12,9 +12,11 @@
   </p>
 
   <p>
-    <a href="https://github.com/ontimexy/TranslatorBox/releases/latest"><b>⬇️ 下载免安装绿色便携版（解压即用）</b></a>
+    <a href="https://github.com/ontimexy/TranslatorBox/releases/latest"><b>⬇️ 下载免安装绿色便携版 / Download Portable Release (Win7–Win11 x64)</b></a>
   </p>
 </div>
+
+> **English Summary:** **TranslatorBox** is an ultra-lightweight, zero-Electron native Windows overlay translator (~330 KB exe) built for PC games and screen reading (EN / JA / ZH). Features **auto-detected Chinese / English / Japanese UI** (1-click switch in Settings), built-in **RapidOCR** fallback (no Windows language pack required), **113,000+ offline dictionary entries** with Japanese verb deinflection, **inline live-edit re-translation**, and **global mouse side-button box selection** (`Ctrl` by default). Just unzip [**the latest Release**](https://github.com/ontimexy/TranslatorBox/releases/latest) and run!
 
 ---
 

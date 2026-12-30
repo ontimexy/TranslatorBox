@@ -162,7 +162,7 @@ namespace GameTranslator
                     DrawTopBanner(
                         g,
                         primary,
-                        string.Format("翻译框 · 框选模式（{0}）  拖拽框选文字，右键或 Esc 取消", _pairLabel),
+                        UiStrings.F("ov.banner", _pairLabel),
                         deepBlack,
                         crispWhite
                     );

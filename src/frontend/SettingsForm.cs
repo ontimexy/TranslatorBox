@@ -7,9 +7,8 @@ using System.Windows.Forms;
 namespace GameTranslator
 {
     /// <summary>
-    /// Minimalist Apple monochrome layered rounded-rectangle card Settings window.
-    /// Outer rounded frame -> Sidebar card + Scrollable layered rounded-rectangle section cards
-    /// -> Nested rounded sub-cards, capsule toggles, custom sliders, and keycap pills.
+    /// Minimalist Apple layered rounded-rectangle card Settings window.
+    /// Supports live Dark/Light switching AND live Chinese / English / Japanese UI language switching!
     /// </summary>
     public class SettingsForm : Form
     {
@@ -20,6 +19,7 @@ namespace GameTranslator
 
         private ApplePalette _pal;
         private string _selectedTheme = "dark";
+        private string _selectedUiLang = "zh";
 
         // Dragging frameless window by top header
         private bool _draggingWin;
@@ -34,6 +34,14 @@ namespace GameTranslator
         private Label _lblBrand;
         private Label _lblBrandSub;
         private ApplePillButton[] _navButtons;
+
+        // Sidebar nested cards: UI Language + Appearance Theme
+        private AppleCardPanel _uiLangSubCard;
+        private Label _lblUiLangCaption;
+        private ApplePillButton _btnUiZh;
+        private ApplePillButton _btnUiEn;
+        private ApplePillButton _btnUiJa;
+
         private AppleCardPanel _themeSubCard;
         private Label _lblThemeCaption;
         private ApplePillButton _btnThemeDark;
@@ -50,7 +58,7 @@ namespace GameTranslator
         private ApplePillButton _btnSave;
         private ApplePillButton _btnCancel;
 
-        // Dynamic theme-aware registries
+        // Dynamic theme & i18n registries
         private readonly List<AppleCardPanel> _layer1Cards = new List<AppleCardPanel>();
         private readonly List<AppleCardPanel> _layer2Cards = new List<AppleCardPanel>();
         private readonly List<Label> _primaryLabels = new List<Label>();
@@ -61,6 +69,7 @@ namespace GameTranslator
         private readonly List<AppleTextInput> _textInputs = new List<AppleTextInput>();
         private readonly List<AppleHotkeyPill> _hotkeyPills = new List<AppleHotkeyPill>();
         private readonly List<ApplePillButton> _stdButtons = new List<ApplePillButton>();
+        private readonly List<KeyValuePair<Control, string>> _localizedControls = new List<KeyValuePair<Control, string>>();
 
         // Page 0: General & Language
         private string _srcLang = "en";
@@ -128,9 +137,11 @@ namespace GameTranslator
             _translationService = translationService;
 
             _selectedTheme = (config != null && string.Equals(config.UiTheme, "light", StringComparison.OrdinalIgnoreCase)) ? "light" : "dark";
+            _selectedUiLang = config != null ? config.GetEffectiveUiLanguage() : "zh";
+            UiStrings.SetLanguage(_selectedUiLang);
             _pal = _selectedTheme == "light" ? ApplePalette.Light : ApplePalette.Dark;
 
-            Text = "翻译框 · 设置";
+            Text = UiStrings.T("app.settings_title");
             Size = new Size(804, 614);
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
@@ -146,10 +157,11 @@ namespace GameTranslator
             Application.AddMessageFilter(_wheelFilter);
             LoadFromConfig();
             ApplyTheme(_pal);
-            RefreshStatusBadges();
+            ApplyLocalization();
             SwitchPage(0);
 
             Paint += OnWindowPaint;
+            FormClosed += delegate { UiStrings.SyncFromConfig(_config); };
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -182,15 +194,20 @@ namespace GameTranslator
             ctrl.MouseUp += delegate { _draggingWin = false; };
         }
 
+        private void BindKey(Control ctrl, string key)
+        {
+            _localizedControls.Add(new KeyValuePair<Control, string>(ctrl, key));
+        }
+
         private void BuildLayout()
         {
-            // Minimalist top bar (frameless draggable header)
             _topBar = new Panel();
             _topBar.SetBounds(16, 10, Width - 32, 34);
             _topBar.BackColor = Color.Transparent;
             AttachWindowDrag(_topBar);
 
-            _lblTopTitle = CreatePrimaryLabel("翻译框 · 设置", 4, 6, 220, 22, 10.5f, true);
+            _lblTopTitle = CreatePrimaryLabel("", 4, 6, 300, 22, 10.5f, true);
+            BindKey(_lblTopTitle, "app.settings_title");
             AttachWindowDrag(_lblTopTitle);
 
             _btnWinClose = new ApplePillButton();
@@ -203,45 +220,60 @@ namespace GameTranslator
             _topBar.Controls.Add(_btnWinClose);
             Controls.Add(_topBar);
 
-            // Left Navigation Rounded Card (fixed layered card inside outer rounded frame)
+            // Left Navigation Rounded Card
             _sidebarCard = CreateLayer1Card(16, 50, 186, 548);
-            _lblBrand = CreatePrimaryLabel("翻译框", 18, 18, 150, 26, 13f, true);
-            _lblBrandSub = CreateMutedLabel("中 / 英 / 日极简翻译", 18, 45, 150, 18, 8.2f);
+            _lblBrand = CreatePrimaryLabel("", 18, 18, 150, 26, 13f, true);
+            BindKey(_lblBrand, "app.name");
+            _lblBrandSub = CreateMutedLabel("", 18, 45, 154, 18, 8.0f);
+            BindKey(_lblBrandSub, "app.brand_sub");
             _sidebarCard.Controls.Add(_lblBrand);
             _sidebarCard.Controls.Add(_lblBrandSub);
 
-            string[] navNames = new string[] { "常规与语言", "快捷键", "翻译与引擎" };
-            _navButtons = new ApplePillButton[navNames.Length];
-            for (int i = 0; i < navNames.Length; i++)
+            string[] navKeys = new string[] { "nav.general", "nav.hotkeys", "nav.engines" };
+            _navButtons = new ApplePillButton[navKeys.Length];
+            for (int i = 0; i < navKeys.Length; i++)
             {
                 int pageIdx = i;
                 ApplePillButton nb = new ApplePillButton();
-                nb.Text = navNames[i];
                 nb.LeftAlign = true;
                 nb.CornerRadius = 11;
-                nb.Font = new Font(AppleDraw.UiFontFamily, 9.3f, FontStyle.Bold);
+                nb.Font = new Font(AppleDraw.UiFontFamily, 9.2f, FontStyle.Bold);
                 nb.SetBounds(12, 80 + i * 44, 162, 36);
                 nb.Click += delegate { SwitchPage(pageIdx); };
+                BindKey(nb, navKeys[i]);
                 _sidebarCard.Controls.Add(nb);
                 _navButtons[i] = nb;
             }
 
-            // Nested Theme Switcher Sub-Card at bottom of sidebar
-            _themeSubCard = CreateLayer2Card(12, 444, 162, 90);
-            _lblThemeCaption = CreateSecondaryLabel("外观风格", 12, 10, 120, 18, 8.4f, true);
+            // Nested UI Language Switcher Sub-Card (always visible in sidebar!)
+            _uiLangSubCard = CreateLayer2Card(12, 364, 162, 74);
+            _lblUiLangCaption = CreateSecondaryLabel("", 10, 8, 140, 18, 8.2f, true);
+            BindKey(_lblUiLangCaption, "sidebar.ui_lang");
+
+            _btnUiZh = CreateSidebarMiniPill("中文", 8, 33, 46, 30, delegate { SwitchUiLanguage("zh"); });
+            _btnUiEn = CreateSidebarMiniPill("EN", 58, 33, 46, 30, delegate { SwitchUiLanguage("en"); });
+            _btnUiJa = CreateSidebarMiniPill("日", 108, 33, 46, 30, delegate { SwitchUiLanguage("ja"); });
+            _uiLangSubCard.Controls.AddRange(new Control[] { _lblUiLangCaption, _btnUiZh, _btnUiEn, _btnUiJa });
+            _sidebarCard.Controls.Add(_uiLangSubCard);
+
+            // Nested Appearance Theme Sub-Card
+            _themeSubCard = CreateLayer2Card(12, 446, 162, 86);
+            _lblThemeCaption = CreateSecondaryLabel("", 10, 10, 140, 18, 8.2f, true);
+            BindKey(_lblThemeCaption, "sidebar.theme");
+
             _btnThemeDark = new ApplePillButton();
-            _btnThemeDark.Text = "黑";
             _btnThemeDark.CornerRadius = 9;
-            _btnThemeDark.Font = new Font(AppleDraw.UiFontFamily, 8.8f, FontStyle.Bold);
+            _btnThemeDark.Font = new Font(AppleDraw.UiFontFamily, 8.6f, FontStyle.Bold);
             _btnThemeDark.SetBounds(10, 36, 68, 32);
             _btnThemeDark.Click += delegate { SwitchTheme("dark"); };
+            BindKey(_btnThemeDark, "theme.dark");
 
             _btnThemeLight = new ApplePillButton();
-            _btnThemeLight.Text = "白";
             _btnThemeLight.CornerRadius = 9;
-            _btnThemeLight.Font = new Font(AppleDraw.UiFontFamily, 8.8f, FontStyle.Bold);
+            _btnThemeLight.Font = new Font(AppleDraw.UiFontFamily, 8.6f, FontStyle.Bold);
             _btnThemeLight.SetBounds(84, 36, 68, 32);
             _btnThemeLight.Click += delegate { SwitchTheme("light"); };
+            BindKey(_btnThemeLight, "theme.light");
 
             _themeSubCard.Controls.AddRange(new Control[] { _lblThemeCaption, _btnThemeDark, _btnThemeLight });
             _sidebarCard.Controls.Add(_themeSubCard);
@@ -267,30 +299,42 @@ namespace GameTranslator
             // Bottom Floating Action Rounded Card
             _footerCard = CreateLayer1Card(212, 538, 576, 62);
 
-            _btnTest = CreateStdPill("测试翻译", 14, 13, 96, 32);
+            _btnTest = CreateStdPill("", 14, 13, 96, 32);
+            BindKey(_btnTest, "btn.test");
             _btnTest.Click += OnTestClicked;
 
-            _lblTestStatus = CreateMutedLabel("", 120, 19, 230, 20, 8.6f);
+            _lblTestStatus = CreateMutedLabel("", 120, 19, 236, 20, 8.6f);
 
-            _btnCancel = CreateStdPill("取消", 374, 13, 74, 32);
+            _btnCancel = CreateStdPill("", 364, 13, 80, 32);
+            BindKey(_btnCancel, "btn.cancel");
             _btnCancel.Click += delegate { Close(); };
 
             _btnSave = new ApplePillButton();
-            _btnSave.Text = "保存并生效";
             _btnSave.IsPrimary = true;
             _btnSave.CornerRadius = 10;
-            _btnSave.Font = new Font(AppleDraw.UiFontFamily, 9.0f, FontStyle.Bold);
-            _btnSave.SetBounds(456, 13, 102, 32);
+            _btnSave.Font = new Font(AppleDraw.UiFontFamily, 8.9f, FontStyle.Bold);
+            _btnSave.SetBounds(452, 13, 108, 32);
             _btnSave.Click += OnSaveClicked;
+            BindKey(_btnSave, "btn.save");
 
             _footerCard.Controls.AddRange(new Control[] { _btnTest, _lblTestStatus, _btnCancel, _btnSave });
             Controls.Add(_footerCard);
         }
 
+        private ApplePillButton CreateSidebarMiniPill(string text, int x, int y, int w, int h, Action onClick)
+        {
+            ApplePillButton b = new ApplePillButton();
+            b.Text = text;
+            b.CornerRadius = 8;
+            b.Font = new Font(AppleDraw.UiFontFamily, 8.4f, FontStyle.Bold);
+            b.SetBounds(x, y, w, h);
+            b.Click += delegate { if (onClick != null) onClick(); };
+            return b;
+        }
+
         private AppleScrollPage CreateScrollPage(int contentHeight)
         {
-            AppleScrollPage p = new AppleScrollPage(contentHeight);
-            return p;
+            return new AppleScrollPage(contentHeight);
         }
 
         private void HandleFormMouseWheel(int delta)
@@ -336,10 +380,6 @@ namespace GameTranslator
             }
         }
 
-        /// <summary>
-        /// Frameless transparent scroll viewport with a whisper-thin translucent overlay scroll indicator.
-        /// Eliminates the bright opaque white Win32 scrollbar on both Dark and Light glass themes!
-        /// </summary>
         private sealed class AppleScrollPage : Panel
         {
             private readonly Panel _content;
@@ -378,10 +418,7 @@ namespace GameTranslator
                 Invalidate();
             }
 
-            private int MaxScroll
-            {
-                get { return Math.Max(0, _contentHeight - Height); }
-            }
+            private int MaxScroll { get { return Math.Max(0, _contentHeight - Height); } }
 
             public void ScrollBy(int dy)
             {
@@ -461,25 +498,26 @@ namespace GameTranslator
             AppleScrollPage page = CreateScrollPage(664);
             int w = 556;
 
-            // Card 1: Language Pair + OCR Status (Layered nested rounded cards)
+            // Card 1: Language Pair + OCR Status
             AppleCardPanel cardLang = CreateLayer1Card(0, 0, w, 174);
-            cardLang.Controls.Add(CreatePrimaryLabel("翻译方向与识图引擎", 16, 14, 240, 22, 9.8f, true));
+            Label lblCardLang = CreatePrimaryLabel("", 16, 14, 340, 22, 9.8f, true);
+            BindKey(lblCardLang, "gen.card_lang");
+            cardLang.Controls.Add(lblCardLang);
 
-            // Nested Sub-Card 1A: [ 英文 ▾ ] [ ⇄ 互换 ] [ 简体中文 ▾ ]
             AppleCardPanel podLang = CreateLayer2Card(14, 44, w - 28, 52);
-            _btnSrcLang = CreateStdPill("英文 (English) ▾", 10, 9, 194, 34);
-            _btnSrcLang.Font = new Font(AppleDraw.UiFontFamily, 9.0f, FontStyle.Bold);
+            _btnSrcLang = CreateStdPill("", 10, 9, 194, 34);
+            _btnSrcLang.Font = new Font(AppleDraw.UiFontFamily, 8.8f, FontStyle.Bold);
             _btnSrcLang.Click += delegate
             {
                 if (_srcLangMenu != null) _srcLangMenu.Show(_btnSrcLang, new Point(0, _btnSrcLang.Height + 4));
             };
 
             _btnSwapLang = new ApplePillButton();
-            _btnSwapLang.Text = "⇄ 互换";
             _btnSwapLang.IsPrimary = true;
             _btnSwapLang.CornerRadius = 10;
-            _btnSwapLang.Font = new Font(AppleDraw.UiFontFamily, 8.8f, FontStyle.Bold);
-            _btnSwapLang.SetBounds(214, 9, 94, 34);
+            _btnSwapLang.Font = new Font(AppleDraw.UiFontFamily, 8.6f, FontStyle.Bold);
+            _btnSwapLang.SetBounds(214, 9, 98, 34);
+            BindKey(_btnSwapLang, "btn.swap");
             _btnSwapLang.Click += delegate
             {
                 string tmp = _srcLang;
@@ -488,8 +526,8 @@ namespace GameTranslator
                 UpdateLanguageButtons();
             };
 
-            _btnTgtLang = CreateStdPill("简体中文 (Chinese) ▾", 318, 9, 194, 34);
-            _btnTgtLang.Font = new Font(AppleDraw.UiFontFamily, 9.0f, FontStyle.Bold);
+            _btnTgtLang = CreateStdPill("", 322, 9, 194, 34);
+            _btnTgtLang.Font = new Font(AppleDraw.UiFontFamily, 8.8f, FontStyle.Bold);
             _btnTgtLang.Click += delegate
             {
                 if (_tgtLangMenu != null) _tgtLangMenu.Show(_btnTgtLang, new Point(0, _btnTgtLang.Height + 4));
@@ -497,14 +535,14 @@ namespace GameTranslator
             podLang.Controls.AddRange(new Control[] { _btnSrcLang, _btnSwapLang, _btnTgtLang });
             cardLang.Controls.Add(podLang);
 
-            // Nested Sub-Card 1B: OCR Status Pills + Refresh (Built-in RapidOCR eliminates external JA pack button!)
             AppleCardPanel podOcr = CreateLayer2Card(14, 106, w - 28, 54);
-            _lblEnOcrBadge = CreateSecondaryLabel("● 英 就绪", 14, 16, 136, 22, 8.4f, false);
-            _lblJaOcrBadge = CreateSecondaryLabel("● 日 就绪", 154, 16, 136, 22, 8.4f, false);
-            _lblZhOcrBadge = CreateSecondaryLabel("● 中 就绪", 294, 16, 136, 22, 8.4f, false);
+            _lblEnOcrBadge = CreateSecondaryLabel("", 14, 16, 136, 22, 8.3f, false);
+            _lblJaOcrBadge = CreateSecondaryLabel("", 154, 16, 136, 22, 8.3f, false);
+            _lblZhOcrBadge = CreateSecondaryLabel("", 294, 16, 136, 22, 8.3f, false);
 
-            ApplePillButton btnRefreshOcr = CreateStdPill("刷新", w - 28 - 72, 12, 60, 28);
+            ApplePillButton btnRefreshOcr = CreateStdPill("", w - 28 - 76, 12, 64, 28);
             btnRefreshOcr.Font = new Font(AppleDraw.UiFontFamily, 8.2f);
+            BindKey(btnRefreshOcr, "btn.refresh");
             btnRefreshOcr.Click += delegate
             {
                 _ocrService.RefreshEngines();
@@ -518,22 +556,26 @@ namespace GameTranslator
 
             // Card 2: Grouped Apple Toggle Rows
             AppleCardPanel cardToggles = CreateLayer1Card(0, 192, w, 252);
-            cardToggles.Controls.Add(CreatePrimaryLabel("悬停与显示开关", 16, 14, 240, 22, 9.8f, true));
+            Label lblCardToggles = CreatePrimaryLabel("", 16, 14, 340, 22, 9.8f, true);
+            BindKey(lblCardToggles, "gen.card_toggles");
+            cardToggles.Controls.Add(lblCardToggles);
 
-            _swHover = AddToggleRow(cardToggles, 44, "悬停自动查词", "关闭后不触发悬停弹窗，仅保留 Ctrl 框选翻译", w, true);
-            _swAutoDetect = AddToggleRow(cardToggles, 84, "自动识别源语言环境", "仅在屏幕出现对应外语时显示虚拟框", w, true);
-            _swVirtualFrame = AddToggleRow(cardToggles, 124, "显示屏幕四角极简取景框", "轻提示当前翻译框处于待命状态", w, true);
-            _swWordHighlight = AddToggleRow(cardToggles, 164, "悬停单词时显示细框高亮", "标注当前鼠标命中的词条边界", w, true);
-            _swShowHud = AddToggleRow(cardToggles, 204, "启动时显示顶部悬浮控制条", "关闭主界面后仍保留在系统托盘，按 F10 呼出", w, false);
+            _swHover = AddToggleRow(cardToggles, 44, "gen.sw_hover_t", "gen.sw_hover_s", w, true);
+            _swAutoDetect = AddToggleRow(cardToggles, 84, "gen.sw_autodetect_t", "gen.sw_autodetect_s", w, true);
+            _swVirtualFrame = AddToggleRow(cardToggles, 124, "gen.sw_vframe_t", "gen.sw_vframe_s", w, true);
+            _swWordHighlight = AddToggleRow(cardToggles, 164, "gen.sw_highlight_t", "gen.sw_highlight_s", w, true);
+            _swShowHud = AddToggleRow(cardToggles, 204, "gen.sw_hud_t", "gen.sw_hud_s", w, false);
             page.ContentControls.Add(cardToggles);
 
-            // Card 3: Fine-tuning Sliders (Nested rounded cards inside card)
+            // Card 3: Fine-tuning Sliders
             AppleCardPanel cardSliders = CreateLayer1Card(0, 462, w, 178);
-            cardSliders.Controls.Add(CreatePrimaryLabel("悬停手感与卡片视觉", 16, 14, 240, 22, 9.8f, true));
+            Label lblCardSliders = CreatePrimaryLabel("", 16, 14, 340, 22, 9.8f, true);
+            BindKey(lblCardSliders, "gen.card_sliders");
+            cardSliders.Controls.Add(lblCardSliders);
 
-            _sldHoverDelay = AddSliderRow(cardSliders, 46, "悬停触发延迟", 150, 1500, w, out _lblHoverDelayVal, " ms", true);
-            _sldFontSize = AddSliderRow(cardSliders, 90, "卡片译文字号", 9, 18, w, out _lblFontSizeVal, " pt", true);
-            _sldOpacity = AddSliderRow(cardSliders, 134, "卡片不透明度", 65, 100, w, out _lblOpacityVal, "%", false);
+            _sldHoverDelay = AddSliderRow(cardSliders, 46, "gen.sld_delay", 150, 1500, w, out _lblHoverDelayVal, " ms", true);
+            _sldFontSize = AddSliderRow(cardSliders, 90, "gen.sld_font", 9, 18, w, out _lblFontSizeVal, " pt", true);
+            _sldOpacity = AddSliderRow(cardSliders, 134, "gen.sld_opacity", 65, 100, w, out _lblOpacityVal, "%", false);
             page.ContentControls.Add(cardSliders);
 
             return page;
@@ -544,43 +586,55 @@ namespace GameTranslator
             AppleScrollPage page = CreateScrollPage(534);
             int w = 556;
 
-            // Card 1: Global Hold-to-Drag Selection Key (Supports Ctrl, Mouse Side Buttons, Middle Click, or Any Keyboard Key!)
+            // Card 1: Global Hold-to-Drag Selection Key
             AppleCardPanel cardMod = CreateLayer1Card(0, 0, w, 184);
-            cardMod.Controls.Add(CreatePrimaryLabel("鼠标框选快捷键", 16, 14, 240, 22, 9.8f, true));
+            Label lblCardMod = CreatePrimaryLabel("", 16, 14, 320, 22, 9.8f, true);
+            BindKey(lblCardMod, "hk.card_box");
+            cardMod.Controls.Add(lblCardMod);
 
-            _swModDrag = AddToggleRow(cardMod, 44, "启用按住热键 + 左键直接框选", "默认 Ctrl，支持自定义键盘任意键或鼠标侧键/中键", w, false);
+            _swModDrag = AddToggleRow(cardMod, 44, "hk.sw_drag_t", "hk.sw_drag_s", w, false);
 
             AppleCardPanel podMod = CreateLayer2Card(14, 88, w - 28, 82);
-            podMod.Controls.Add(CreateSecondaryLabel("框选按住键（点击录制）", 12, 12, 180, 20, 8.6f, false));
+            Label lblHold = CreateSecondaryLabel("", 12, 12, 220, 20, 8.5f, false);
+            BindKey(lblHold, "hk.hold_label");
+            podMod.Controls.Add(lblHold);
 
             _hkSelectHoldKey = new AppleHotkeyPill();
             _hkSelectHoldKey.AllowSingleModifier = true;
             _hkSelectHoldKey.EmptyFallbackValue = "Ctrl";
             _hkSelectHoldKey.SetBounds(w - 28 - 166, 7, 154, 30);
-            _hkSelectHoldKey.HotkeyChanged += delegate
-            {
-                SelectModifier(_hkSelectHoldKey.HotkeyValue);
-            };
+            _hkSelectHoldKey.HotkeyChanged += delegate { SelectModifier(_hkSelectHoldKey.HotkeyValue); };
             _hotkeyPills.Add(_hkSelectHoldKey);
             podMod.Controls.Add(_hkSelectHoldKey);
 
-            podMod.Controls.Add(CreateMutedLabel("快捷预设", 12, 51, 56, 18, 8.0f));
-            _btnModCtrl = CreateModPill("Ctrl", 72, 46, 62, 26, "Ctrl");
-            _btnModX1 = CreateModPill("侧键1", 140, 46, 74, 26, "MouseX1");
-            _btnModX2 = CreateModPill("侧键2", 220, 46, 74, 26, "MouseX2");
-            _btnModMid = CreateModPill("中键", 300, 46, 68, 26, "MouseMiddle");
-            _btnModAlt = CreateModPill("Alt", 374, 46, 60, 26, "Alt");
+            Label lblPresets = CreateMutedLabel("", 12, 51, 66, 18, 8.0f);
+            BindKey(lblPresets, "hk.presets");
+            podMod.Controls.Add(lblPresets);
+
+            _btnModCtrl = CreateModPill("Ctrl", 82, 46, 58, 26, "Ctrl");
+            _btnModX1 = CreateModPill("", 146, 46, 74, 26, "MouseX1");
+            BindKey(_btnModX1, "hk.preset_x1");
+            _btnModX2 = CreateModPill("", 226, 46, 74, 26, "MouseX2");
+            BindKey(_btnModX2, "hk.preset_x2");
+            _btnModMid = CreateModPill("", 306, 46, 72, 26, "MouseMiddle");
+            BindKey(_btnModMid, "hk.preset_mid");
+            _btnModAlt = CreateModPill("Alt", 384, 46, 56, 26, "Alt");
             podMod.Controls.AddRange(new Control[] { _btnModCtrl, _btnModX1, _btnModX2, _btnModMid, _btnModAlt });
             cardMod.Controls.Add(podMod);
             page.ContentControls.Add(cardMod);
 
             // Card 2: Global Hotkey Keycap List
             AppleCardPanel cardKeys = CreateLayer1Card(0, 200, w, 316);
-            cardKeys.Controls.Add(CreatePrimaryLabel("全局功能快捷键", 16, 14, 150, 22, 9.8f, true));
-            cardKeys.Controls.Add(CreateMutedLabel("支持键盘任意键 / 鼠标侧键，Backspace 清空", 156, 16, 290, 18, 8.0f));
+            Label lblCardKeys = CreatePrimaryLabel("", 16, 14, 170, 22, 9.8f, true);
+            BindKey(lblCardKeys, "hk.card_global");
+            Label lblKeyHint = CreateMutedLabel("", 188, 16, 270, 18, 7.8f);
+            BindKey(lblKeyHint, "hk.global_hint");
+            cardKeys.Controls.Add(lblCardKeys);
+            cardKeys.Controls.Add(lblKeyHint);
 
-            ApplePillButton btnResetKeys = CreateStdPill("恢复默认", w - 92, 11, 76, 26);
+            ApplePillButton btnResetKeys = CreateStdPill("", w - 92, 11, 76, 26);
             btnResetKeys.Font = new Font(AppleDraw.UiFontFamily, 8.0f);
+            BindKey(btnResetKeys, "btn.reset_default");
             btnResetKeys.Click += delegate
             {
                 _swModDrag.Checked = true;
@@ -594,12 +648,12 @@ namespace GameTranslator
             };
             cardKeys.Controls.Add(btnResetKeys);
 
-            _hkToggleHud = AddHotkeyRow(cardKeys, 48, "呼出 / 隐藏顶部悬浮条", w, true);
-            _hkToggleHover = AddHotkeyRow(cardKeys, 92, "开启 / 关闭悬停查词", w, true);
-            _hkBoxSelect = AddHotkeyRow(cardKeys, 136, "进入一键框选模式", w, true);
-            _hkFullScan = AddHotkeyRow(cardKeys, 180, "立即扫描整屏并闪框提示", w, true);
-            _hkTogglePause = AddHotkeyRow(cardKeys, 224, "暂停 / 恢复翻译框", w, true);
-            _hkSwitchLang = AddHotkeyRow(cardKeys, 268, "循环切换翻译语言方向", w, false);
+            _hkToggleHud = AddHotkeyRow(cardKeys, 48, "hk.row_hud", w, true);
+            _hkToggleHover = AddHotkeyRow(cardKeys, 92, "hk.row_hover", w, true);
+            _hkBoxSelect = AddHotkeyRow(cardKeys, 136, "hk.row_box", w, true);
+            _hkFullScan = AddHotkeyRow(cardKeys, 180, "hk.row_scan", w, true);
+            _hkTogglePause = AddHotkeyRow(cardKeys, 224, "hk.row_pause", w, true);
+            _hkSwitchLang = AddHotkeyRow(cardKeys, 268, "hk.row_lang", w, false);
             page.ContentControls.Add(cardKeys);
 
             return page;
@@ -610,27 +664,35 @@ namespace GameTranslator
             AppleScrollPage page = CreateScrollPage(624);
             int w = 556;
 
-            // Card 1: Engine Selector (2x2 nested rounded cards)
+            // Card 1: Engine Selector
             AppleCardPanel cardProv = CreateLayer1Card(0, 0, w, 198);
-            cardProv.Controls.Add(CreatePrimaryLabel("翻译引擎模式", 16, 14, 240, 22, 9.8f, true));
+            Label lblProv = CreatePrimaryLabel("", 16, 14, 300, 22, 9.8f, true);
+            BindKey(lblProv, "eng.card_mode");
+            cardProv.Controls.Add(lblProv);
 
             int bw = (w - 40) / 2;
-            _btnProvFree = CreateProviderPill("免费在线 · 双源竞速", 14, 46, bw, 42, "Free");
-            _btnProvOffline = CreateProviderPill("纯本地离线 · 零联网", 26 + bw, 46, bw, 42, "Offline");
-            _btnProvOpenAi = CreateProviderPill("OpenAI / DeepSeek", 14, 96, bw, 42, "OpenAI");
-            _btnProvGemini = CreateProviderPill("Google Gemini", 26 + bw, 96, bw, 42, "Gemini");
+            _btnProvFree = CreateProviderPill("", 14, 46, bw, 42, "Free");
+            BindKey(_btnProvFree, "eng.prov_free");
+            _btnProvOffline = CreateProviderPill("", 26 + bw, 46, bw, 42, "Offline");
+            BindKey(_btnProvOffline, "eng.prov_offline");
+            _btnProvOpenAi = CreateProviderPill("", 14, 96, bw, 42, "OpenAI");
+            BindKey(_btnProvOpenAi, "eng.prov_openai");
+            _btnProvGemini = CreateProviderPill("", 26 + bw, 96, bw, 42, "Gemini");
+            BindKey(_btnProvGemini, "eng.prov_gemini");
 
             cardProv.Controls.AddRange(new Control[] { _btnProvFree, _btnProvOffline, _btnProvOpenAi, _btnProvGemini });
-            _swAutoFallbackOffline = AddToggleRow(cardProv, 148, "网络超时或断网时自动切离线兜底", "优先保障不中断翻译", w, false);
+            _swAutoFallbackOffline = AddToggleRow(cardProv, 148, "eng.sw_fallback_t", "eng.sw_fallback_s", w, false);
             page.ContentControls.Add(cardProv);
 
             // Card 2: Offline Assets Card
             AppleCardPanel cardOff = CreateLayer1Card(0, 216, w, 108);
-            cardOff.Controls.Add(CreatePrimaryLabel("本地离线资源状态", 16, 14, 240, 22, 9.8f, true));
+            Label lblOff = CreatePrimaryLabel("", 16, 14, 300, 22, 9.8f, true);
+            BindKey(lblOff, "eng.card_offline");
+            cardOff.Controls.Add(lblOff);
 
             AppleCardPanel podStats = CreateLayer2Card(14, 42, w - 28, 52);
-            _lblDictStats = CreateSecondaryLabel("本地离线词库加载中...", 12, 7, w - 52, 18, 8.4f, false);
-            _lblOfflineNmtStatus = CreateMutedLabel("离线整句引擎检测中...", 12, 28, w - 52, 18, 8.2f);
+            _lblDictStats = CreateSecondaryLabel("", 12, 7, w - 52, 18, 8.3f, false);
+            _lblOfflineNmtStatus = CreateMutedLabel("", 12, 28, w - 52, 18, 8.1f);
             podStats.Controls.Add(_lblDictStats);
             podStats.Controls.Add(_lblOfflineNmtStatus);
             cardOff.Controls.Add(podStats);
@@ -638,25 +700,37 @@ namespace GameTranslator
 
             // Card 3: AI API Configuration Card
             _aiConfigCard = CreateLayer1Card(0, 340, w, 268);
-            _aiConfigCard.Controls.Add(CreatePrimaryLabel("自定义 AI 接口与语境提示词", 16, 14, 280, 22, 9.8f, true));
+            Label lblAi = CreatePrimaryLabel("", 16, 14, 340, 22, 9.8f, true);
+            BindKey(lblAi, "eng.card_ai");
+            _aiConfigCard.Controls.Add(lblAi);
 
-            _aiConfigCard.Controls.Add(CreateSecondaryLabel("API 地址", 16, 48, 84, 20, 8.6f, false));
+            Label lUrl = CreateSecondaryLabel("", 16, 48, 84, 20, 8.6f, false);
+            BindKey(lUrl, "eng.api_url");
+            _aiConfigCard.Controls.Add(lUrl);
             _txtEndpoint = CreateRoundedInput(104, 43, w - 120, 30, false);
 
-            _aiConfigCard.Controls.Add(CreateSecondaryLabel("API Key", 16, 86, 84, 20, 8.6f, false));
+            Label lKey = CreateSecondaryLabel("", 16, 86, 84, 20, 8.6f, false);
+            BindKey(lKey, "eng.api_key");
+            _aiConfigCard.Controls.Add(lKey);
             _txtApiKey = CreateRoundedInput(104, 81, w - 120, 30, false);
             _txtApiKey.InnerBox.UseSystemPasswordChar = true;
 
-            _aiConfigCard.Controls.Add(CreateSecondaryLabel("模型名称", 16, 124, 84, 20, 8.6f, false));
+            Label lMod = CreateSecondaryLabel("", 16, 124, 84, 20, 8.6f, false);
+            BindKey(lMod, "eng.api_model");
+            _aiConfigCard.Controls.Add(lMod);
             _txtModel = CreateRoundedInput(104, 119, 210, 30, false);
 
             _swAiVision = new AppleToggleSwitch();
             _swAiVision.SetBounds(w - 58, 122, 42, 24);
             _toggles.Add(_swAiVision);
-            _aiConfigCard.Controls.Add(CreateSecondaryLabel("框选 AI 视觉识图", 330, 124, 146, 20, 8.6f, false));
+            Label lVis = CreateSecondaryLabel("", 328, 124, 160, 20, 8.4f, false);
+            BindKey(lVis, "eng.ai_vision");
+            _aiConfigCard.Controls.Add(lVis);
             _aiConfigCard.Controls.Add(_swAiVision);
 
-            _aiConfigCard.Controls.Add(CreateSecondaryLabel("风格提示词", 16, 162, 100, 20, 8.6f, false));
+            Label lPrm = CreateSecondaryLabel("", 16, 162, 160, 20, 8.6f, false);
+            BindKey(lPrm, "eng.prompt");
+            _aiConfigCard.Controls.Add(lPrm);
             _txtPrompt = CreateRoundedInput(16, 186, w - 32, 68, true);
 
             _aiConfigCard.Controls.AddRange(new Control[] { _txtEndpoint, _txtApiKey, _txtModel, _txtPrompt });
@@ -742,7 +816,7 @@ namespace GameTranslator
         {
             ApplePillButton b = CreateStdPill(text, x, y, w, h);
             b.CornerRadius = 11;
-            b.Font = new Font(AppleDraw.UiFontFamily, 9.0f, FontStyle.Bold);
+            b.Font = new Font(AppleDraw.UiFontFamily, 8.8f, FontStyle.Bold);
             b.Click += delegate { SelectProvider(provVal); };
             return b;
         }
@@ -755,10 +829,14 @@ namespace GameTranslator
             return inp;
         }
 
-        private AppleToggleSwitch AddToggleRow(AppleCardPanel card, int y, string title, string subtitle, int cardW, bool addDivider)
+        private AppleToggleSwitch AddToggleRow(AppleCardPanel card, int y, string titleKey, string subtitleKey, int cardW, bool addDivider)
         {
-            card.Controls.Add(CreatePrimaryLabel(title, 16, y + 2, cardW - 90, 18, 9.0f, false));
-            card.Controls.Add(CreateMutedLabel(subtitle, 16, y + 20, cardW - 90, 16, 7.8f));
+            Label t = CreatePrimaryLabel("", 16, y + 2, cardW - 90, 18, 9.0f, false);
+            Label s = CreateMutedLabel("", 16, y + 20, cardW - 90, 16, 7.8f);
+            BindKey(t, titleKey);
+            BindKey(s, subtitleKey);
+            card.Controls.Add(t);
+            card.Controls.Add(s);
 
             AppleToggleSwitch sw = new AppleToggleSwitch();
             sw.SetBounds(cardW - 58, y + 8, 42, 24);
@@ -769,14 +847,16 @@ namespace GameTranslator
             return sw;
         }
 
-        private AppleSlider AddSliderRow(AppleCardPanel card, int y, string title, int min, int max, int cardW, out Label valLabel, string unit, bool addDivider)
+        private AppleSlider AddSliderRow(AppleCardPanel card, int y, string titleKey, int min, int max, int cardW, out Label valLabel, string unit, bool addDivider)
         {
-            card.Controls.Add(CreatePrimaryLabel(title, 16, y + 6, 128, 20, 9.0f, false));
+            Label t = CreatePrimaryLabel("", 16, y + 6, 134, 20, 8.8f, false);
+            BindKey(t, titleKey);
+            card.Controls.Add(t);
 
             AppleSlider sld = new AppleSlider();
             sld.Minimum = min;
             sld.Maximum = max;
-            sld.SetBounds(150, y + 4, cardW - 238, 26);
+            sld.SetBounds(154, y + 4, cardW - 242, 26);
             _sliders.Add(sld);
             card.Controls.Add(sld);
 
@@ -792,9 +872,11 @@ namespace GameTranslator
             return sld;
         }
 
-        private AppleHotkeyPill AddHotkeyRow(AppleCardPanel card, int y, string label, int cardW, bool addDivider)
+        private AppleHotkeyPill AddHotkeyRow(AppleCardPanel card, int y, string labelKey, int cardW, bool addDivider)
         {
-            card.Controls.Add(CreatePrimaryLabel(label, 16, y + 7, 290, 20, 9.0f, false));
+            Label l = CreatePrimaryLabel("", 16, y + 7, 300, 20, 9.0f, false);
+            BindKey(l, labelKey);
+            card.Controls.Add(l);
             AppleHotkeyPill pill = new AppleHotkeyPill();
             pill.SetBounds(cardW - 156, y + 2, 140, 30);
             _hotkeyPills.Add(pill);
@@ -803,7 +885,36 @@ namespace GameTranslator
             return pill;
         }
 
-        // --- Theme & Navigation ---
+        // --- Live UI Language & Theme Switching ---
+
+        private void SwitchUiLanguage(string langCode)
+        {
+            _selectedUiLang = AppConfig.NormalizeUiLang(langCode);
+            if (_selectedUiLang == "auto") _selectedUiLang = "zh";
+            UiStrings.SetLanguage(_selectedUiLang);
+            ApplyLocalization();
+        }
+
+        private void ApplyLocalization()
+        {
+            Text = UiStrings.T("app.settings_title");
+
+            for (int i = 0; i < _localizedControls.Count; i++)
+            {
+                _localizedControls[i].Key.Text = UiStrings.T(_localizedControls[i].Value);
+            }
+
+            _btnUiZh.IsActive = (_selectedUiLang == "zh");
+            _btnUiEn.IsActive = (_selectedUiLang == "en");
+            _btnUiJa.IsActive = (_selectedUiLang == "ja");
+
+            UpdateLanguageButtons();
+            RebuildLanguageMenus();
+            RefreshStatusBadges();
+
+            for (int i = 0; i < _hotkeyPills.Count; i++) _hotkeyPills[i].Invalidate();
+            Invalidate(true);
+        }
 
         private void SwitchTheme(string themeName)
         {
@@ -822,6 +933,13 @@ namespace GameTranslator
             _btnSave.IsPrimary = true;
             _btnSwapLang.ApplyPalette(_pal);
             _btnSwapLang.IsPrimary = true;
+
+            _btnUiZh.ApplyPalette(_pal);
+            _btnUiEn.ApplyPalette(_pal);
+            _btnUiJa.ApplyPalette(_pal);
+            _btnUiZh.IsActive = (_selectedUiLang == "zh");
+            _btnUiEn.IsActive = (_selectedUiLang == "en");
+            _btnUiJa.IsActive = (_selectedUiLang == "ja");
 
             _btnThemeDark.ApplyPalette(_pal);
             _btnThemeDark.IsActive = _pal.IsDark;
@@ -881,17 +999,11 @@ namespace GameTranslator
             menu.Padding = new Padding(2, 4, 2, 4);
             menu.Renderer = new AppleMenuRenderer(_pal);
 
-            string[,] langs = new string[,]
+            string[] codes = new string[] { "en", "ja", "zh" };
+            for (int i = 0; i < codes.Length; i++)
             {
-                { "en", "英文 (English)" },
-                { "ja", "日文 (日本語)" },
-                { "zh", "简体中文 (Chinese)" }
-            };
-
-            for (int i = 0; i < langs.GetLength(0); i++)
-            {
-                string code = langs[i, 0];
-                ToolStripMenuItem item = new ToolStripMenuItem(langs[i, 1]);
+                string code = codes[i];
+                ToolStripMenuItem item = new ToolStripMenuItem(UiStrings.GetDropdownLangName(code));
                 item.Padding = new Padding(10, 5, 16, 5);
                 item.Click += delegate
                 {
@@ -913,17 +1025,10 @@ namespace GameTranslator
             return menu;
         }
 
-        private static string GetLangDisplayLabel(string code)
-        {
-            if (string.Equals(code, "ja", StringComparison.OrdinalIgnoreCase)) return "日文 (日本語) ▾";
-            if (string.Equals(code, "zh", StringComparison.OrdinalIgnoreCase)) return "简体中文 (Chinese) ▾";
-            return "英文 (English) ▾";
-        }
-
         private void UpdateLanguageButtons()
         {
-            _btnSrcLang.Text = GetLangDisplayLabel(_srcLang);
-            _btnTgtLang.Text = GetLangDisplayLabel(_tgtLang);
+            _btnSrcLang.Text = UiStrings.GetDropdownLangName(_srcLang) + " ▾";
+            _btnTgtLang.Text = UiStrings.GetDropdownLangName(_tgtLang) + " ▾";
         }
 
         private void SwitchPage(int idx)
@@ -973,26 +1078,38 @@ namespace GameTranslator
 
         // --- Data Binding & Actions ---
 
+        private string FormatOcrTag(string rawTag)
+        {
+            if (rawTag == "内置引擎") return UiStrings.T("ocr.builtin_tag");
+            return rawTag;
+        }
+
         private void RefreshStatusBadges()
         {
-            _lblEnOcrBadge.Text = _ocrService.IsEnglishAvailable ? ("● 英 " + _ocrService.EnglishLanguageTag) : "○ 英 未装";
+            _lblEnOcrBadge.Text = _ocrService.IsEnglishAvailable
+                ? UiStrings.F("ocr.ready", UiStrings.T("ocr.en_prefix"), FormatOcrTag(_ocrService.EnglishLanguageTag))
+                : UiStrings.F("ocr.missing", UiStrings.T("ocr.en_prefix"));
             _lblEnOcrBadge.ForeColor = _ocrService.IsEnglishAvailable ? _pal.StatusOk : _pal.StatusWarn;
 
-            _lblJaOcrBadge.Text = _ocrService.IsJapaneseAvailable ? ("● 日 " + _ocrService.JapaneseLanguageTag) : "○ 日 未装";
+            _lblJaOcrBadge.Text = _ocrService.IsJapaneseAvailable
+                ? UiStrings.F("ocr.ready", UiStrings.T("ocr.ja_prefix"), FormatOcrTag(_ocrService.JapaneseLanguageTag))
+                : UiStrings.F("ocr.missing", UiStrings.T("ocr.ja_prefix"));
             _lblJaOcrBadge.ForeColor = _ocrService.IsJapaneseAvailable ? _pal.StatusOk : _pal.StatusWarn;
 
-            _lblZhOcrBadge.Text = _ocrService.IsChineseAvailable ? ("● 中 " + _ocrService.ChineseLanguageTag) : "○ 中 未装";
+            _lblZhOcrBadge.Text = _ocrService.IsChineseAvailable
+                ? UiStrings.F("ocr.ready", UiStrings.T("ocr.zh_prefix"), FormatOcrTag(_ocrService.ChineseLanguageTag))
+                : UiStrings.F("ocr.missing", UiStrings.T("ocr.zh_prefix"));
             _lblZhOcrBadge.ForeColor = _ocrService.IsChineseAvailable ? _pal.StatusOk : _pal.StatusWarn;
 
             int enCount = _dictService != null ? _dictService.CoreEntryCount : 0;
             int jaCount = _dictService != null ? _dictService.JapaneseCoreEntryCount : 0;
             int cacheCount = _dictService != null ? _dictService.CachedEntryCount : 0;
-            _lblDictStats.Text = string.Format("离线词库：英文 {0:N0} 词  ·  日文 {1:N0} 词  ·  个人缓存 {2:N0} 词", enCount, jaCount, cacheCount);
+            _lblDictStats.Text = UiStrings.F("eng.dict_stats", enCount, jaCount, cacheCount);
 
             string nmtStat = _translationService != null && _translationService.OfflineNmt != null
                 ? _translationService.OfflineNmt.GetStatusSummary()
-                : "未安装";
-            _lblOfflineNmtStatus.Text = "纯 CPU 离线整句引擎：" + nmtStat;
+                : UiStrings.T("eng.not_installed");
+            _lblOfflineNmtStatus.Text = UiStrings.F("eng.nmt_status", nmtStat);
         }
 
         private void LoadFromConfig()
@@ -1050,6 +1167,7 @@ namespace GameTranslator
                 c.TargetLanguage = (c.SourceLanguage == "zh") ? "en" : "zh";
             }
             c.UiTheme = _selectedTheme;
+            c.UiLanguage = _selectedUiLang;
             c.HoverEnabled = _swHover.Checked;
             c.HoverDelayMs = _sldHoverDelay.Value;
             c.FontSize = _sldFontSize.Value;
@@ -1087,7 +1205,15 @@ namespace GameTranslator
 
         private bool ValidateHotkeys(AppConfig candidate)
         {
-            string[] names = new string[] { "呼出/隐藏悬浮条", "开关悬停查词", "一键框选", "整屏扫描", "暂停/恢复", "切换翻译语言" };
+            string[] names = new string[]
+            {
+                UiStrings.T("hk.row_hud"),
+                UiStrings.T("hk.row_hover"),
+                UiStrings.T("hk.row_box"),
+                UiStrings.T("hk.row_scan"),
+                UiStrings.T("hk.row_pause"),
+                UiStrings.T("hk.row_lang")
+            };
             string[] keys = new string[]
             {
                 candidate.HotkeyToggleHud,
@@ -1102,10 +1228,9 @@ namespace GameTranslator
             if (candidate.ModifierDragEnabled && !string.IsNullOrWhiteSpace(candidate.SelectModifier))
             {
                 int holdVk = HotkeySpec.ResolveHoldKeyVk(candidate.SelectModifier);
-                // Bare non-modifier hold key (such as MouseX1 / Q / F2) shouldn't collide with a bare trigger hotkey
                 if (holdVk > 0 && holdVk != NativeMethods.VK_CONTROL && holdVk != NativeMethods.VK_MENU && holdVk != NativeMethods.VK_SHIFT && holdVk != NativeMethods.VK_LWIN)
                 {
-                    seen[candidate.SelectModifier.Trim().ToUpperInvariant()] = "框选按住键";
+                    seen[candidate.SelectModifier.Trim().ToUpperInvariant()] = UiStrings.T("hk.card_box");
                 }
             }
             for (int i = 0; i < keys.Length; i++)
@@ -1117,8 +1242,8 @@ namespace GameTranslator
                 if (seen.TryGetValue(normalized, out existingName))
                 {
                     MessageBox.Show(
-                        string.Format("快捷键冲突：「{0}」与「{1}」都设置了 {2}，请修改为不同的按键。", existingName, names[i], keys[i]),
-                        "快捷键冲突",
+                        UiStrings.F("hk.conflict_msg", existingName, names[i], HotkeySpec.DisplayLabel(keys[i])),
+                        UiStrings.T("hk.conflict_title"),
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning
                     );
@@ -1133,7 +1258,7 @@ namespace GameTranslator
         private async void OnTestClicked(object sender, EventArgs e)
         {
             _lblTestStatus.ForeColor = _pal.TextPrimary;
-            _lblTestStatus.Text = "正在测试翻译...";
+            _lblTestStatus.Text = UiStrings.T("test.running");
             AppConfig candidate = BuildCandidateConfig();
             string sample = candidate.SourceLanguage == "ja"
                 ? "修道院の奥に、まだ誰も知らない真実が隠されている。"
@@ -1148,15 +1273,10 @@ namespace GameTranslator
             if (res.Success)
             {
                 _lblTestStatus.ForeColor = _pal.TextPrimary;
-                _lblTestStatus.Text = string.Format("测试成功 · {0} ms", sw.ElapsedMilliseconds);
+                _lblTestStatus.Text = UiStrings.F("test.ok_short", sw.ElapsedMilliseconds);
                 MessageBox.Show(
-                    string.Format("方向：{0}\n引擎：{1}\n耗时：{2} ms\n\n原文：{3}\n译文：{4}",
-                        candidate.GetPairFullLabel(),
-                        res.EngineName,
-                        sw.ElapsedMilliseconds,
-                        res.OriginalText,
-                        res.TranslatedText),
-                    "翻译测试成功",
+                    UiStrings.F("test.ok_body", candidate.GetPairFullLabel(), res.EngineName, sw.ElapsedMilliseconds, res.OriginalText, res.TranslatedText),
+                    UiStrings.T("test.ok_title"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information
                 );
@@ -1164,8 +1284,8 @@ namespace GameTranslator
             else
             {
                 _lblTestStatus.ForeColor = _pal.TextMuted;
-                _lblTestStatus.Text = "测试失败";
-                MessageBox.Show(res.ErrorMessage, "翻译测试失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _lblTestStatus.Text = UiStrings.T("test.fail_short");
+                MessageBox.Show(res.ErrorMessage, UiStrings.T("test.fail_title"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             RefreshStatusBadges();
         }
@@ -1176,6 +1296,9 @@ namespace GameTranslator
             if (!ValidateHotkeys(updated)) return;
 
             _config.UiTheme = updated.UiTheme;
+            _config.UiLanguage = updated.UiLanguage;
+            UiStrings.SyncFromConfig(_config);
+
             _config.SourceLanguage = updated.SourceLanguage;
             _config.TargetLanguage = updated.TargetLanguage;
             _config.HoverEnabled = updated.HoverEnabled;

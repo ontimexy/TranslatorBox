@@ -723,7 +723,7 @@ namespace GameTranslator
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
             bool isUnset = string.Equals(_recordedValue, "None", StringComparison.OrdinalIgnoreCase);
-            string display = _isRecording ? "按下键/侧键..." : HotkeySpec.DisplayLabel(_recordedValue);
+            string display = _isRecording ? UiStrings.T("hk.recording") : HotkeySpec.DisplayLabel(_recordedValue);
             RectangleF rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
 
             Color fg;

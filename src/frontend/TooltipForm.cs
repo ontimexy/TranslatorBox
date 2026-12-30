@@ -87,7 +87,7 @@ namespace GameTranslator
             _copyResetTimer.Tick += delegate
             {
                 _copyResetTimer.Stop();
-                _copyBtn.Text = "复制";
+                _copyBtn.Text = UiStrings.T("tip.copy");
             };
 
             _headerPanel = new Panel();
@@ -145,7 +145,7 @@ namespace GameTranslator
                     try
                     {
                         Clipboard.SetText(_lastCopyText);
-                        _copyBtn.Text = "已复制";
+                        _copyBtn.Text = UiStrings.T("tip.copied");
                         _copyResetTimer.Stop();
                         _copyResetTimer.Start();
                     }
@@ -401,8 +401,18 @@ namespace GameTranslator
 
         private void UpdatePinVisual()
         {
-            _pinBtn.Text = _isPinned ? "已固定" : "固定";
+            _pinBtn.Text = _isPinned ? UiStrings.T("tip.pinned") : UiStrings.T("tip.pin");
             _pinBtn.IsActive = _isPinned;
+        }
+
+        private void SyncButtonTexts()
+        {
+            _editBtn.Text = UiStrings.T("tip.edit");
+            _copyBtn.Text = UiStrings.T("tip.copy");
+            _resetEditBtn.Text = UiStrings.T("tip.reset");
+            _retranslateBtn.Text = UiStrings.T("tip.translate");
+            _editHintLabel.Text = UiStrings.T("tip.edit_hint");
+            UpdatePinVisual();
         }
 
         private static string NormalizeForEditBox(string text)
@@ -454,7 +464,7 @@ namespace GameTranslator
             string initialNorm = (_initialOcrText ?? "").Replace("\r\n", "\n");
             _resetEditBtn.Visible = !string.Equals(currentNorm, initialNorm, StringComparison.Ordinal);
 
-            _footerLabel.Text = "检测到修改，等待输入完成...";
+            _footerLabel.Text = UiStrings.T("tip.waiting_edit");
             LayoutAndPosition(_lastAnchorRect, _currentMaxWidth, true);
 
             _liveDebounceTimer.Stop();
@@ -509,6 +519,7 @@ namespace GameTranslator
         {
             if (cfg == null) return;
             Opacity = cfg.CardOpacity;
+            SyncButtonTexts();
             ApplePalette targetPal = ApplePalette.ForConfig(cfg);
             if (targetPal.IsDark != _pal.IsDark)
             {
@@ -537,10 +548,11 @@ namespace GameTranslator
             _editCard.Visible = false;
             UpdatePinVisual();
 
+            SyncButtonTexts();
             _titleLabel.Text = headerTitle;
             _metaLabel.Text = "";
             _translationLabel.Text = loadingText;
-            _footerLabel.Text = "正在处理...";
+            _footerLabel.Text = UiStrings.T("tip.processing");
             _lastCopyText = "";
 
             _currentMaxWidth = 370;
@@ -569,17 +581,18 @@ namespace GameTranslator
 
             SetSourceEditorTextSilent(entry.Word);
 
-            string pairTag = cfg != null ? cfg.GetPairShortLabel() : "";
+            string pairTag = cfg != null ? UiStrings.GetPairCompact(cfg) : "";
+            string wordModeLabel = pinnedBoxMode ? UiStrings.T("tip.box_word") : UiStrings.T("tip.hover_word");
             _titleLabel.Text = pinnedBoxMode
-                ? (string.IsNullOrEmpty(pairTag) ? "框选查词" : "框选查词 · " + pairTag)
+                ? (string.IsNullOrEmpty(pairTag) ? wordModeLabel : wordModeLabel + " · " + pairTag)
                 : entry.Word;
             _metaLabel.Text = !string.IsNullOrEmpty(entry.Phonetic) ? entry.Phonetic : "";
             _translationLabel.Text = entry.Meaning;
             _footerLabel.Text = string.Format(
-                "{0} · {1}{2}",
-                pinnedBoxMode ? "框选查词" : "悬停查词",
-                string.IsNullOrEmpty(entry.Source) ? "词典" : entry.Source,
-                pinnedBoxMode ? "  ·  Enter 立即重译" : "  ·  点「改字」可编辑重译"
+                "{0} · {1}  ·  {2}",
+                wordModeLabel,
+                string.IsNullOrEmpty(entry.Source) ? "Dict" : entry.Source,
+                pinnedBoxMode ? UiStrings.T("tip.enter_hint") : UiStrings.T("tip.click_edit_hint")
             );
             _lastCopyText = string.Format("{0}: {1}", entry.Word, entry.Meaning);
 
@@ -602,8 +615,9 @@ namespace GameTranslator
             _editBtn.Visible = false;
             UpdatePinVisual();
 
-            string pairTag = cfg != null ? cfg.GetPairShortLabel() : "";
-            _titleLabel.Text = string.IsNullOrEmpty(pairTag) ? "框选翻译" : "框选翻译 · " + pairTag;
+            string pairTag = cfg != null ? UiStrings.GetPairCompact(cfg) : "";
+            string boxTitle = UiStrings.T("tip.box_trans");
+            _titleLabel.Text = string.IsNullOrEmpty(pairTag) ? boxTitle : boxTitle + " · " + pairTag;
             _metaLabel.Text = "";
 
             SetSourceEditorTextSilent(result.OriginalText ?? "");
@@ -612,13 +626,13 @@ namespace GameTranslator
             {
                 _translationLabel.Text = result.TranslatedText;
                 _lastCopyText = result.TranslatedText;
-                _footerLabel.Text = string.Format("引擎：{0}  ·  修改上方原文自动实时翻译", result.EngineName);
+                _footerLabel.Text = UiStrings.F("tip.engine_box", result.EngineName);
             }
             else
             {
-                _translationLabel.Text = string.IsNullOrEmpty(result.ErrorMessage) ? "翻译失败，可直接修改上方原文重试。" : result.ErrorMessage;
+                _translationLabel.Text = string.IsNullOrEmpty(result.ErrorMessage) ? UiStrings.T("tip.empty_prompt") : result.ErrorMessage;
                 _lastCopyText = result.OriginalText ?? "";
-                _footerLabel.Text = string.Format("引擎：{0}  ·  可直接修改或输入原文重译", result.EngineName);
+                _footerLabel.Text = UiStrings.F("tip.engine_fail", result.EngineName);
             }
 
             _currentMaxWidth = 510;
@@ -629,15 +643,15 @@ namespace GameTranslator
         public void ShowLiveTranslatingStatus(string statusText)
         {
             if (!Visible) return;
-            _footerLabel.Text = string.IsNullOrEmpty(statusText) ? "正在实时翻译..." : statusText;
+            _footerLabel.Text = string.IsNullOrEmpty(statusText) ? UiStrings.T("tip.translating") : statusText;
         }
 
         public void UpdateLiveEmptyPrompt()
         {
             if (!Visible) return;
             _metaLabel.Text = "";
-            _translationLabel.Text = "请在上方输入、修改或增删原文，系统将自动实时翻译。";
-            _footerLabel.Text = "等待输入...";
+            _translationLabel.Text = UiStrings.T("tip.empty_prompt");
+            _footerLabel.Text = UiStrings.T("tip.waiting_input");
             _lastCopyText = "";
             LayoutAndPosition(_lastAnchorRect, _currentMaxWidth, true);
         }
@@ -647,13 +661,16 @@ namespace GameTranslator
             if (entry == null || !Visible) return;
             ApplyAppearance(cfg);
 
-            string pairTag = cfg != null ? cfg.GetPairShortLabel() : "";
-            _titleLabel.Text = string.IsNullOrEmpty(pairTag) ? "实时查词" : "实时查词 · " + pairTag;
+            string pairTag = cfg != null ? UiStrings.GetPairCompact(cfg) : "";
+            string liveWordTitle = UiStrings.T("tip.live_word");
+            _titleLabel.Text = string.IsNullOrEmpty(pairTag) ? liveWordTitle : liveWordTitle + " · " + pairTag;
             _metaLabel.Text = !string.IsNullOrEmpty(entry.Phonetic) ? entry.Phonetic : "";
             _translationLabel.Text = entry.Meaning;
             _footerLabel.Text = string.Format(
-                "实时查词 · {0}  ·  Enter 立即重译",
-                string.IsNullOrEmpty(entry.Source) ? "词典" : entry.Source
+                "{0} · {1}  ·  {2}",
+                liveWordTitle,
+                string.IsNullOrEmpty(entry.Source) ? "Dict" : entry.Source,
+                UiStrings.T("tip.enter_hint")
             );
             _lastCopyText = string.Format("{0}: {1}", entry.Word, entry.Meaning);
 
@@ -665,21 +682,22 @@ namespace GameTranslator
             if (result == null || !Visible) return;
             ApplyAppearance(cfg);
 
-            string pairTag = cfg != null ? cfg.GetPairShortLabel() : "";
-            _titleLabel.Text = string.IsNullOrEmpty(pairTag) ? "实时翻译" : "实时翻译 · " + pairTag;
+            string pairTag = cfg != null ? UiStrings.GetPairCompact(cfg) : "";
+            string liveTransTitle = UiStrings.T("tip.live_trans");
+            _titleLabel.Text = string.IsNullOrEmpty(pairTag) ? liveTransTitle : liveTransTitle + " · " + pairTag;
             _metaLabel.Text = "";
 
             if (result.Success)
             {
                 _translationLabel.Text = result.TranslatedText;
                 _lastCopyText = result.TranslatedText;
-                _footerLabel.Text = string.Format("实时翻译 · 引擎：{0}", result.EngineName);
+                _footerLabel.Text = UiStrings.F("tip.engine_live", result.EngineName);
             }
             else
             {
-                _translationLabel.Text = string.IsNullOrEmpty(result.ErrorMessage) ? "翻译失败，请检查网络或设置。" : result.ErrorMessage;
+                _translationLabel.Text = string.IsNullOrEmpty(result.ErrorMessage) ? UiStrings.T("tip.empty_prompt") : result.ErrorMessage;
                 _lastCopyText = CurrentSourceText;
-                _footerLabel.Text = string.Format("引擎：{0}", result.EngineName);
+                _footerLabel.Text = UiStrings.F("tip.engine_fail", result.EngineName);
             }
 
             LayoutAndPosition(_lastAnchorRect, _currentMaxWidth, true);

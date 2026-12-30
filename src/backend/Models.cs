@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -46,6 +47,8 @@ namespace GameTranslator
         public double CardOpacity { get; set; }
         public bool ShowMiniHud { get; set; }
         public string UiTheme { get; set; }
+        // "auto" | "zh" | "en" | "ja"
+        public string UiLanguage { get; set; }
 
         public AppConfig()
         {
@@ -83,6 +86,32 @@ namespace GameTranslator
             CardOpacity = 0.94;
             ShowMiniHud = true;
             UiTheme = "dark";
+            UiLanguage = "auto";
+        }
+
+        public static string NormalizeUiLang(string code)
+        {
+            if (string.Equals(code, "zh", StringComparison.OrdinalIgnoreCase)) return "zh";
+            if (string.Equals(code, "en", StringComparison.OrdinalIgnoreCase)) return "en";
+            if (string.Equals(code, "ja", StringComparison.OrdinalIgnoreCase)) return "ja";
+            return "auto";
+        }
+
+        public string GetEffectiveUiLanguage()
+        {
+            string norm = NormalizeUiLang(UiLanguage);
+            if (norm != "auto") return norm;
+            try
+            {
+                string iso = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                if (string.Equals(iso, "zh", StringComparison.OrdinalIgnoreCase)) return "zh";
+                if (string.Equals(iso, "ja", StringComparison.OrdinalIgnoreCase)) return "ja";
+                return "en";
+            }
+            catch
+            {
+                return "en";
+            }
         }
 
         public static string NormalizeLang(string code, string fallback)
@@ -189,6 +218,7 @@ namespace GameTranslator
                 if (string.IsNullOrWhiteSpace(loaded.TranslationProvider)) loaded.TranslationProvider = "Free";
                 if (!string.Equals(loaded.UiTheme, "light", StringComparison.OrdinalIgnoreCase)) loaded.UiTheme = "dark";
                 else loaded.UiTheme = "light";
+                loaded.UiLanguage = NormalizeUiLang(loaded.UiLanguage);
 
                 if (loaded.HotkeyBoxSelect == null) loaded.HotkeyBoxSelect = "F2";
                 if (loaded.HotkeyFullScan == null) loaded.HotkeyFullScan = "F9";
@@ -449,28 +479,49 @@ namespace GameTranslator
 
         public static string DisplayLabel(string text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return "未设置";
+            return DisplayLabel(text, UiStrings.CurrentLang);
+        }
+
+        public static string DisplayLabel(string text, string uiLang)
+        {
+            bool isEn = string.Equals(uiLang, "en", StringComparison.OrdinalIgnoreCase);
+            bool isJa = string.Equals(uiLang, "ja", StringComparison.OrdinalIgnoreCase);
+            string unset = isEn ? "Not Set" : (isJa ? "未設定" : "未设置");
+            if (string.IsNullOrWhiteSpace(text)) return unset;
             string t = text.Trim();
-            if (string.Equals(t, "None", StringComparison.OrdinalIgnoreCase) || t == "无" || t == "未设置") return "未设置";
-            if (string.Equals(t, "MouseX1", StringComparison.OrdinalIgnoreCase)) return "鼠标侧键1";
-            if (string.Equals(t, "MouseX2", StringComparison.OrdinalIgnoreCase)) return "鼠标侧键2";
-            if (string.Equals(t, "MouseMiddle", StringComparison.OrdinalIgnoreCase)) return "鼠标中键";
+            if (string.Equals(t, "None", StringComparison.OrdinalIgnoreCase) || t == "无" || t == "未设置" || t == "未設定" || t == "Not Set") return unset;
+            if (string.Equals(t, "MouseX1", StringComparison.OrdinalIgnoreCase)) return isEn ? "Mouse Side 1" : (isJa ? "サイド1" : "鼠标侧键1");
+            if (string.Equals(t, "MouseX2", StringComparison.OrdinalIgnoreCase)) return isEn ? "Mouse Side 2" : (isJa ? "サイド2" : "鼠标侧键2");
+            if (string.Equals(t, "MouseMiddle", StringComparison.OrdinalIgnoreCase)) return isEn ? "Middle Click" : (isJa ? "中クリック" : "鼠标中键");
+            string x1 = isEn ? "Side1" : (isJa ? "サイド1" : "侧键1");
+            string x2 = isEn ? "Side2" : (isJa ? "サイド2" : "侧键2");
+            string mid = isEn ? "Mid" : (isJa ? "中" : "中键");
             string nice = t
-                .Replace("MouseX1", "侧键1")
-                .Replace("MouseX2", "侧键2")
-                .Replace("MouseMiddle", "中键")
+                .Replace("MouseX1", x1)
+                .Replace("MouseX2", x2)
+                .Replace("MouseMiddle", mid)
                 .Replace("Oemtilde", "~");
             return nice;
         }
 
         public static string ShortLabel(string text)
         {
+            return ShortLabel(text, UiStrings.CurrentLang);
+        }
+
+        public static string ShortLabel(string text, string uiLang)
+        {
             if (string.IsNullOrWhiteSpace(text)) return "";
             string t = text.Trim();
-            if (string.Equals(t, "None", StringComparison.OrdinalIgnoreCase) || t == "无" || t == "未设置") return "";
-            if (string.Equals(t, "MouseX1", StringComparison.OrdinalIgnoreCase)) return "侧键1";
-            if (string.Equals(t, "MouseX2", StringComparison.OrdinalIgnoreCase)) return "侧键2";
-            if (string.Equals(t, "MouseMiddle", StringComparison.OrdinalIgnoreCase)) return "中键";
+            if (string.Equals(t, "None", StringComparison.OrdinalIgnoreCase) || t == "无" || t == "未设置" || t == "未設定" || t == "Not Set") return "";
+            bool isEn = string.Equals(uiLang, "en", StringComparison.OrdinalIgnoreCase);
+            bool isJa = string.Equals(uiLang, "ja", StringComparison.OrdinalIgnoreCase);
+            string x1 = isEn ? "X1" : (isJa ? "側1" : "侧键1");
+            string x2 = isEn ? "X2" : (isJa ? "側2" : "侧键2");
+            string mid = isEn ? "Mid" : (isJa ? "中" : "中键");
+            if (string.Equals(t, "MouseX1", StringComparison.OrdinalIgnoreCase)) return x1;
+            if (string.Equals(t, "MouseX2", StringComparison.OrdinalIgnoreCase)) return x2;
+            if (string.Equals(t, "MouseMiddle", StringComparison.OrdinalIgnoreCase)) return mid;
             if (string.Equals(t, "Ctrl", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(t, "Alt", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(t, "Shift", StringComparison.OrdinalIgnoreCase) ||
@@ -479,9 +530,9 @@ namespace GameTranslator
                 return t;
             }
             return t
-                .Replace("MouseX1", "侧键1")
-                .Replace("MouseX2", "侧键2")
-                .Replace("MouseMiddle", "中键")
+                .Replace("MouseX1", x1)
+                .Replace("MouseX2", x2)
+                .Replace("MouseMiddle", mid)
                 .Replace("CapsLock", "Caps")
                 .Replace("Oemtilde", "~");
         }

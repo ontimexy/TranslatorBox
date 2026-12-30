@@ -114,6 +114,15 @@ namespace GameTranslator
             }
             Console.WriteLine("[OK] HotkeySpec parser & mouse side-button matcher verified.");
 
+            if (UiStrings.T("nav.general", "en") != "General" ||
+                UiStrings.T("nav.general", "ja") != "一般・言語" ||
+                HotkeySpec.DisplayLabel("MouseX1", "en") != "Mouse Side 1")
+            {
+                Console.WriteLine("[FAIL] Trilingual UI localization check failed.");
+                return 1;
+            }
+            Console.WriteLine("[OK] Trilingual UI i18n (zh / en / ja) verified.");
+
             // 2. Dictionaries + Japanese Deinflector tests
             DictionaryService dict = new DictionaryService(false);
             Console.WriteLine("[OK] Dictionaries loaded. EN=" + dict.CoreEntryCount + ", JA=" + dict.JapaneseCoreEntryCount + ", Cached=" + dict.CachedEntryCount);
@@ -343,6 +352,8 @@ namespace GameTranslator
         private readonly GlobalInputHook _inputHook;
 
         private ToolStripMenuItem _menuToggleHud;
+        private ToolStripMenuItem _menuOpenSettings;
+        private ToolStripMenuItem _menuExitApp;
 
         private readonly System.Windows.Forms.Timer _hoverTimer;
         private readonly System.Windows.Forms.Timer _autoScanTimer;
@@ -366,6 +377,7 @@ namespace GameTranslator
         public TranslatorAppContext()
         {
             _config = AppConfig.Load();
+            UiStrings.SyncFromConfig(_config);
             _ocrService = new OcrService();
             _dictService = new DictionaryService();
             _translationService = new TranslationService(_dictService);
@@ -444,18 +456,20 @@ namespace GameTranslator
         {
             NotifyIcon icon = new NotifyIcon();
             icon.Icon = CreateTrayGlyphIcon();
-            icon.Text = "翻译框（单击显示主界面）";
+            icon.Text = UiStrings.T("tray.tooltip");
             icon.Visible = true;
 
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.ShowImageMargin = false;
             menu.Font = new Font(AppleDraw.UiFontFamily, 9.0f);
             menu.Renderer = new AppleMenuRenderer(ApplePalette.ForConfig(_config));
-            _menuToggleHud = new ToolStripMenuItem("显示 / 隐藏主界面 (F10)", null, delegate { ToggleMainHud(); });
+            _menuToggleHud = new ToolStripMenuItem(UiStrings.T("tray.toggle_hud"), null, delegate { ToggleMainHud(); });
+            _menuOpenSettings = new ToolStripMenuItem(UiStrings.T("tray.settings"), null, delegate { OpenSettings(); });
+            _menuExitApp = new ToolStripMenuItem(UiStrings.T("tray.exit"), null, delegate { ExitApplication(); });
             menu.Items.Add(_menuToggleHud);
-            menu.Items.Add("打开设置...", null, delegate { OpenSettings(); });
+            menu.Items.Add(_menuOpenSettings);
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("彻底退出翻译框", null, delegate { ExitApplication(); });
+            menu.Items.Add(_menuExitApp);
 
             icon.ContextMenuStrip = menu;
             icon.MouseClick += delegate(object s, MouseEventArgs e)
@@ -752,17 +766,28 @@ namespace GameTranslator
                 _config.ShowVirtualFrame,
                 effectiveActive,
                 _config.SourceLanguage,
-                _config.GetPairShortLabel(),
+                UiStrings.GetPairCompact(_config),
                 _isPaused,
                 _inputHook.IsOneShotSelectArmed
             );
             int cachedCount = (_cachedFullScan != null && _cachedFullScan.Words != null) ? _cachedFullScan.Words.Count : 0;
             _miniHudForm.UpdateStatus(_isPaused, effectiveActive, _inputHook.IsOneShotSelectArmed, cachedCount, _config, ocrReady);
+            if (_trayIcon != null)
+            {
+                _trayIcon.Text = UiStrings.T("tray.tooltip");
+                if (_trayIcon.ContextMenuStrip != null)
+                {
+                    _trayIcon.ContextMenuStrip.Renderer = new AppleMenuRenderer(ApplePalette.ForConfig(_config));
+                }
+            }
             if (_menuToggleHud != null)
             {
                 string hudK = HotkeySpec.ShortLabel(_config.HotkeyToggleHud);
-                _menuToggleHud.Text = string.IsNullOrEmpty(hudK) ? "显示 / 隐藏主界面" : string.Format("显示 / 隐藏主界面 ({0})", hudK);
+                string baseToggle = UiStrings.T("tray.toggle_hud");
+                _menuToggleHud.Text = string.IsNullOrEmpty(hudK) ? baseToggle : string.Format("{0} ({1})", baseToggle, hudK);
             }
+            if (_menuOpenSettings != null) _menuOpenSettings.Text = UiStrings.T("tray.settings");
+            if (_menuExitApp != null) _menuExitApp.Text = UiStrings.T("tray.exit");
         }
 
         private void OnAutoScanTimerTick(object sender, EventArgs e)
@@ -962,7 +987,7 @@ namespace GameTranslator
             }
 
             string langCode = AppConfig.NormalizeLang(_config.SourceLanguage, "en");
-            SafeUiInvoke(delegate { _tooltipForm.ShowLiveTranslatingStatus("正在实时翻译..."); });
+            SafeUiInvoke(delegate { _tooltipForm.ShowLiveTranslatingStatus(UiStrings.T("tip.translating")); });
 
             try
             {
@@ -999,7 +1024,7 @@ namespace GameTranslator
             int seq = Interlocked.Increment(ref _boxRequestSeq);
             Interlocked.Increment(ref _liveEditSeq);
             string langCode = AppConfig.NormalizeLang(_config.SourceLanguage, "en");
-            string pairLabel = _config.GetPairShortLabel();
+            string pairLabel = UiStrings.GetPairCompact(_config);
 
             bool useVision = _config.UseAiVisionForBoxSelect &&
                              !string.IsNullOrWhiteSpace(_config.ApiKey) &&
@@ -1018,8 +1043,8 @@ namespace GameTranslator
 
                 _tooltipForm.ShowLoading(
                     selectionRect,
-                    "翻译框 · " + pairLabel,
-                    useVision ? "正在用 AI 视觉直接识别并翻译..." : "正在多通道增强识图并翻译...",
+                    UiStrings.T("app.name") + " · " + pairLabel,
+                    useVision ? UiStrings.T("tip.loading_vision") : UiStrings.T("tip.loading_ocr"),
                     true
                 );
             });

@@ -28,6 +28,7 @@ namespace GameTranslator
         private ContextMenuStrip _tgtLangMenu;
 
         private ApplePalette _pal = ApplePalette.Dark;
+        private string _lastUiLang = "";
         private bool _dragging;
         private Point _dragOffset;
         private string _sourceLang = "en";
@@ -181,17 +182,12 @@ namespace GameTranslator
             menu.Padding = new Padding(2, 4, 2, 4);
             menu.Renderer = new AppleMenuRenderer(_pal);
 
-            string[,] langs = new string[,]
-            {
-                { "en", "英文  English" },
-                { "ja", "日文  日本語" },
-                { "zh", "中文  简体中文" }
-            };
+            string[] langs = new string[] { "en", "ja", "zh" };
 
-            for (int i = 0; i < langs.GetLength(0); i++)
+            for (int i = 0; i < langs.Length; i++)
             {
-                string code = langs[i, 0];
-                ToolStripMenuItem item = new ToolStripMenuItem(langs[i, 1]);
+                string code = langs[i];
+                ToolStripMenuItem item = new ToolStripMenuItem(UiStrings.GetDropdownLangName(code));
                 item.Padding = new Padding(8, 4, 12, 4);
                 item.Click += delegate
                 {
@@ -312,9 +308,16 @@ namespace GameTranslator
         public void UpdateStatus(bool isPaused, bool isSourceLangActive, bool isOneShotArmed, int cachedWordCount, AppConfig cfg, bool ocrReady)
         {
             ApplePalette targetPal = ApplePalette.ForConfig(cfg);
+            bool uiLangChanged = !string.Equals(_lastUiLang, UiStrings.CurrentLang, StringComparison.Ordinal);
             if (targetPal.IsDark != _pal.IsDark)
             {
                 ApplyTheme(targetPal);
+                _lastUiLang = UiStrings.CurrentLang;
+            }
+            else if (uiLangChanged)
+            {
+                RebuildLanguageMenus();
+                _lastUiLang = UiStrings.CurrentLang;
             }
 
             string src = cfg != null ? AppConfig.NormalizeLang(cfg.SourceLanguage, "en") : "en";
@@ -322,11 +325,11 @@ namespace GameTranslator
             _sourceLang = src;
             _targetLang = tgt;
 
-            _srcLangBtn.Text = GetCompactLangName(src) + " ▾";
-            _tgtLangBtn.Text = GetCompactLangName(tgt) + " ▾";
+            _srcLangBtn.Text = UiStrings.GetCompactLangName(src) + " ▾";
+            _tgtLangBtn.Text = UiStrings.GetCompactLangName(tgt) + " ▾";
 
             bool hoverOn = cfg != null && cfg.HoverEnabled;
-            _hoverBtn.Text = hoverOn ? "悬停" : "悬停";
+            _hoverBtn.Text = UiStrings.T("hud.hover");
             _hoverBtn.IsActive = hoverOn;
             _hoverBtn.DotColor = hoverOn ? _pal.TextOnActive : _pal.TextMuted;
 
@@ -334,41 +337,44 @@ namespace GameTranslator
             string boxKey = cfg != null ? HotkeySpec.ShortLabel(cfg.HotkeyBoxSelect) : "F2";
             string pauseKey = cfg != null ? HotkeySpec.ShortLabel(cfg.HotkeyTogglePause) : "F8";
 
-            _scanBtn.Text = string.IsNullOrEmpty(scanKey) || scanKey.Length > 4 ? "扫屏" : ("扫屏 " + scanKey);
-            _boxBtn.Text = string.IsNullOrEmpty(boxKey) || boxKey.Length > 4 ? "框选" : ("框选 " + boxKey);
+            string scanBase = UiStrings.T("hud.scan");
+            string boxBase = UiStrings.T("hud.box");
+            _scanBtn.Text = string.IsNullOrEmpty(scanKey) || scanKey.Length > 3 ? scanBase : (scanBase + " " + scanKey);
+            _boxBtn.Text = string.IsNullOrEmpty(boxKey) || boxKey.Length > 3 ? boxBase : (boxBase + " " + boxKey);
             _boxBtn.IsActive = isOneShotArmed;
+            _settingsBtn.Text = UiStrings.T("hud.settings");
 
-            string pair = cfg != null ? cfg.GetPairShortLabel() : "英→中";
-            string srcShort = AppConfig.GetLangShortName(src);
+            string pair = UiStrings.GetPairCompact(cfg);
+            string srcShort = UiStrings.GetCompactLangName(src);
 
             if (isPaused)
             {
                 _statusDot.ForeColor = _pal.TextMuted;
-                _statusLabel.Text = string.IsNullOrEmpty(pauseKey) ? "已暂停" : ("已暂停 · " + pauseKey);
-                _pauseBtn.Text = "继续";
+                _statusLabel.Text = string.IsNullOrEmpty(pauseKey) ? UiStrings.T("hud.st_paused") : UiStrings.F("hud.st_paused_k", pauseKey);
+                _pauseBtn.Text = UiStrings.T("hud.resume");
                 _pauseBtn.IsActive = true;
             }
             else if (isOneShotArmed)
             {
                 _statusDot.ForeColor = _pal.TextPrimary;
-                _statusLabel.Text = "框选中 · " + pair;
-                _pauseBtn.Text = "暂停";
+                _statusLabel.Text = UiStrings.F("hud.st_armed", pair);
+                _pauseBtn.Text = UiStrings.T("hud.pause");
                 _pauseBtn.IsActive = false;
             }
             else if (!ocrReady && (cfg == null || !cfg.UseAiVisionForBoxSelect || string.IsNullOrWhiteSpace(cfg.ApiKey)))
             {
                 _statusDot.ForeColor = _pal.TextMuted;
-                _statusLabel.Text = "缺" + srcShort + "OCR";
-                _pauseBtn.Text = "暂停";
+                _statusLabel.Text = UiStrings.F("hud.st_no_ocr", srcShort);
+                _pauseBtn.Text = UiStrings.T("hud.pause");
                 _pauseBtn.IsActive = false;
             }
             else if (isSourceLangActive)
             {
                 _statusDot.ForeColor = _pal.TextPrimary;
                 _statusLabel.Text = cachedWordCount > 0
-                    ? string.Format("翻译框 · {0}词", cachedWordCount)
-                    : ("翻译框 · " + pair);
-                _pauseBtn.Text = "暂停";
+                    ? UiStrings.F("hud.st_words", cachedWordCount)
+                    : UiStrings.F("hud.st_pair", pair);
+                _pauseBtn.Text = UiStrings.T("hud.pause");
                 _pauseBtn.IsActive = false;
             }
             else
@@ -376,8 +382,8 @@ namespace GameTranslator
                 _statusDot.ForeColor = _pal.TextPrimary;
                 string mod = cfg != null ? HotkeySpec.ShortLabel(cfg.SelectModifier) : "Ctrl";
                 if (string.IsNullOrEmpty(mod)) mod = "Ctrl";
-                _statusLabel.Text = string.Format("翻译框 · {0}框选", mod);
-                _pauseBtn.Text = "暂停";
+                _statusLabel.Text = UiStrings.F("hud.st_hold", mod);
+                _pauseBtn.Text = UiStrings.T("hud.pause");
                 _pauseBtn.IsActive = false;
             }
         }
