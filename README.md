@@ -20,6 +20,24 @@
 
 ---
 
+## 界面预览 / Screenshots
+
+<p align="center">
+  <img src="assets/preview_cards.png" alt="极简圆角悬浮条与实时改字翻译卡片（黑/白双主题）" width="100%" />
+</p>
+<p align="center">
+  <sub>顶部悬浮控制条（中/英/日三语界面 · 黑/白双主题） · 框选整句实时改字重译 · 日语活用自动还原与假名读音</sub>
+</p>
+
+<p align="center">
+  <img src="assets/preview_settings.png" alt="黑/白双主题苹果风多层圆角设置界面（中/英/日一键切换）" width="100%" />
+</p>
+<p align="center">
+  <sub>苹果风多层圆角卡片设置页（左侧：黑色模式 · 简体中文｜右侧：Light Mode · English UI，支持一键切换 中 / EN / 日）</sub>
+</p>
+
+---
+
 ## 为什么做「翻译框」？
 
 玩海外独立游戏、文字冒险（如《Pentiment》、日系 RPG、视觉小说）或浏览外文资料时，很多翻译器要么是几百 MB 的 Electron 浏览器壳、常驻吃几百兆内存拖慢游戏，要么配置极其繁琐、换台电脑就报“缺日语 OCR 语言包”。
@@ -91,7 +109,8 @@
         ├── TooltipForm.cs         # 双层圆角翻译卡片（支持原文实时编辑与 IME 输入）
         ├── SettingsForm.cs        # 多层圆角卡片设置界面（透明浮层滚动条）
         ├── OverlayForm.cs         # 屏幕取景角标与拖拽框选高亮层
-        └── SplashAnimator.cs      # 60fps 每像素透明分层开机动画
+        ├── SplashAnimator.cs      # 60fps 每像素透明分层开机动画
+        └── UiStrings.cs           # 简体中文 / English / 日本語 三语界面本地化资源
 ```
 
 ### 一键编译（无需安装 Visual Studio）

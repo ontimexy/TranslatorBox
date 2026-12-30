@@ -118,8 +118,8 @@ namespace GameTranslator
             _metaLabel = new Label();
             _metaLabel.AutoSize = true;
             _metaLabel.BackColor = Color.Transparent;
-            _metaLabel.Font = new Font("Consolas", 9.2f, FontStyle.Regular);
-            _metaLabel.Location = new Point(100, 6);
+            _metaLabel.Font = new Font(AppleDraw.UiFontFamily, 8.8f, FontStyle.Regular);
+            _metaLabel.Location = new Point(100, 5);
 
             _closeBtn = CreateHeaderPill("×", 24);
             _closeBtn.Font = new Font("Segoe UI", 10f, FontStyle.Regular);
@@ -347,7 +347,9 @@ namespace GameTranslator
             _retranslateBtn.ApplyPalette(_pal);
             _retranslateBtn.IsPrimary = true;
 
+            _sourceInputPod.ApplyPalette(_pal, true);
             _sourceInputPod.FillColor = _pal.InputBg;
+            _sourceInputPod.FillBottomColor = _pal.InputBg;
             _sourceEditBox.BackColor = _pal.InputBg;
             _sourceEditBox.ForeColor = _pal.TextPrimary;
             UpdateSourcePodBorder();
@@ -709,14 +711,22 @@ namespace GameTranslator
             int contentWidth = maxWidth - pad * 2;
             int innerPad = 12;
 
-            Size titleSize = TextRenderer.MeasureText(_titleLabel.Text, _titleLabel.Font);
-            Size metaSize = string.IsNullOrEmpty(_metaLabel.Text)
-                ? Size.Empty
-                : TextRenderer.MeasureText(_metaLabel.Text, _metaLabel.Font);
+            Size titleSize;
+            Size metaSize;
+            int titleGdiPlusW;
+            using (Graphics mg = CreateGraphics())
+            {
+                titleSize = TextRenderer.MeasureText(mg, _titleLabel.Text, _titleLabel.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix);
+                titleGdiPlusW = (int)Math.Ceiling(mg.MeasureString(_titleLabel.Text, _titleLabel.Font).Width);
+                metaSize = string.IsNullOrEmpty(_metaLabel.Text)
+                    ? Size.Empty
+                    : TextRenderer.MeasureText(mg, _metaLabel.Text, _metaLabel.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix);
+            }
+            int titleRenderW = Math.Max(titleSize.Width, Math.Max(titleGdiPlusW, _titleLabel.PreferredWidth));
 
             int buttonsWidth = _copyBtn.Width + _pinBtn.Width + _closeBtn.Width + 14;
             if (_editBtn.Visible) buttonsWidth += _editBtn.Width + 5;
-            int neededHeaderWidth = titleSize.Width + metaSize.Width + buttonsWidth + 24;
+            int neededHeaderWidth = titleRenderW + metaSize.Width + buttonsWidth + 28;
 
             Size transMeasure = TextRenderer.MeasureText(
                 _translationLabel.Text,
@@ -757,12 +767,14 @@ namespace GameTranslator
                 _editBtn.Location = new Point(rightX, 2);
             }
 
-            int metaLeft = titleSize.Width + 8;
+            _headerPanel.PerformLayout();
+            int metaLeft = _titleLabel.Left + Math.Max(_titleLabel.Width, titleRenderW) + 8;
             int metaMaxW = Math.Max(0, rightX - metaLeft - 8);
-            _metaLabel.Visible = !string.IsNullOrEmpty(_metaLabel.Text) && metaMaxW >= 24;
-            if (_metaLabel.Visible)
+            bool showMeta = !string.IsNullOrEmpty(_metaLabel.Text) && metaMaxW >= 24;
+            _metaLabel.Visible = showMeta;
+            if (showMeta)
             {
-                _metaLabel.Location = new Point(metaLeft, 6);
+                _metaLabel.Location = new Point(metaLeft, 5);
                 _metaLabel.MaximumSize = new Size(metaMaxW, 20);
             }
 

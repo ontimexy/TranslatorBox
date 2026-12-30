@@ -763,6 +763,7 @@ namespace GameTranslator
         private Label CreatePrimaryLabel(string text, int x, int y, int w, int h, float size, bool bold)
         {
             Label l = new Label();
+            l.UseMnemonic = false;
             l.Text = text;
             l.BackColor = Color.Transparent;
             l.Font = new Font(AppleDraw.UiFontFamily, size, bold ? FontStyle.Bold : FontStyle.Regular);
@@ -774,6 +775,7 @@ namespace GameTranslator
         private Label CreateSecondaryLabel(string text, int x, int y, int w, int h, float size, bool bold)
         {
             Label l = new Label();
+            l.UseMnemonic = false;
             l.Text = text;
             l.BackColor = Color.Transparent;
             l.Font = new Font(AppleDraw.UiFontFamily, size, bold ? FontStyle.Bold : FontStyle.Regular);
@@ -785,6 +787,7 @@ namespace GameTranslator
         private Label CreateMutedLabel(string text, int x, int y, int w, int h, float size)
         {
             Label l = new Label();
+            l.UseMnemonic = false;
             l.Text = text;
             l.BackColor = Color.Transparent;
             l.Font = new Font(AppleDraw.UiFontFamily, size, FontStyle.Regular);

@@ -275,7 +275,7 @@ namespace GameTranslator
             }
 
             Rectangle textRect = new Rectangle(textLeftPad, 0, Math.Max(1, Width - textLeftPad - (_leftAlign ? 10 : 4)), Height);
-            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+            TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
             flags |= _leftAlign ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
             TextRenderer.DrawText(g, Text ?? "", Font, textRect, fg, flags);
         }
